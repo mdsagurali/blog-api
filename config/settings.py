@@ -204,7 +204,7 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Complete Blog REST API with JWT Authentication",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
-    "REDOC_DIST": "https://cdn.jsdelivr.net/npm/redoc@2.5.0/bundles/redoc.standalone.js",
+    "REDOC_DIST": "https://cdn.jsdelivr.net/npm/redoc@2.5.0",
 }
 
 
