@@ -6,6 +6,8 @@ from drf_spectacular.views import (
     SpectacularSwaggerView,
     SpectacularRedocView,
 )
+from drf_spectacular.renderers import OpenApiJsonRenderer
+
 
 
 def home(request):
@@ -26,7 +28,13 @@ urlpatterns = [
     path("api/blog/", include("blog.urls")),
 
     # API Schema
-    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path(
+        "api/schema/",
+        SpectacularAPIView.as_view(
+            renderer_classes=[OpenApiJsonRenderer]
+        ),
+        name="schema",
+    ),
 
     # Swagger UI
     path(
