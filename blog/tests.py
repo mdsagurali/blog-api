@@ -29,6 +29,7 @@ class PostAPITestCase(TestCase):
             email="jerin@gmail.com",
             username="jerin",
             password="testpass123",
+            is_active = True
         )
 
         # Editor User
@@ -36,6 +37,7 @@ class PostAPITestCase(TestCase):
             email="fahim@gmail.com",
             username="fahim",
             password="testpass123",
+            is_active = True
         )
 
         # Editor Permissions
@@ -960,6 +962,7 @@ class PostAPITestCase(TestCase):
             email="another@gmail.com",
             username="another",
             password="testpass123",
+            is_active=True,
         )
 
         refresh = RefreshToken.for_user(another_user)

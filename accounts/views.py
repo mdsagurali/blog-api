@@ -13,9 +13,15 @@ from .serializers import (
     PasswordResetConfirmSerializer,
     LogoutSerializer,
     CustomTokenRefreshSerializer,
+    VerifyEmailSerializer,
+    ResendVerificationOTPSerializer,
 )
 from django.db import transaction
-
+from rest_framework.throttling import AnonRateThrottle
+from .throttles import (
+    ResendOTPMinuteThrottle,
+    ResendOTPHourThrottle,
+)
 from rest_framework_simplejwt.views import TokenRefreshView
 from rest_framework_simplejwt.views import TokenObtainPairView
 from .serializers import CustomTokenObtainPairSerializer
@@ -141,3 +147,52 @@ class LogoutAPIView(APIView):
             {"message": "Logout successfully."},
             status=status.HTTP_200_OK
         )
+
+
+# Email Verification
+class VerifyEmailAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        request=VerifyEmailSerializer,
+        responses={200: None},
+    )
+    def post(self, request):
+        serializer = VerifyEmailSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(
+            {"message": "Email verified successfully. Your account is now active."},
+            status=status.HTTP_200_OK,
+        )
+
+
+# Resend Verification OTP
+class ResendVerificationOTPAPIView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [
+        ResendOTPMinuteThrottle,
+        ResendOTPHourThrottle,
+    ]
+    
+    @extend_schema(
+        request=ResendVerificationOTPSerializer,
+        responses={200: None},
+    )
+    def post(self, request):
+        serializer = ResendVerificationOTPSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(
+            {
+                "message": (
+                    "If the account exists and is not verified, "
+                    "a verification code will be sent."
+                )
+            },
+            status=status.HTTP_200_OK,
+        )
+
+

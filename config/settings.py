@@ -182,9 +182,13 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 5,
     "DEFAULT_FILTER_BACKENDS": [
-    "rest_framework.filters.SearchFilter",
-    "rest_framework.filters.OrderingFilter",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
     ],
+    "DEFAULT_THROTTLE_RATES": {
+        "resend_otp_minute": "1/minute",
+        "resend_otp_hour": "5/hour",
+    },
 }
 
 

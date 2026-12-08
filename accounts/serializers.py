@@ -1,6 +1,14 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 from .models import User
+from django.utils import timezone
+from datetime import timedelta
+
+from django.db import transaction
+from .services import create_and_send_verification_otp
+from django.contrib.auth.hashers import check_password
+from .models import EmailVerificationOTP
+
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
@@ -10,6 +18,8 @@ from django.contrib.auth.password_validation import validate_password
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import Throttled
+
 
 
 
@@ -50,6 +60,9 @@ class RegisterSerializer(serializers.ModelSerializer):
 
         return attrs
 
+    
+    @transaction.atomic
+    
     def create(self, validated_data):
         validated_data.pop("password2")
 
@@ -57,8 +70,11 @@ class RegisterSerializer(serializers.ModelSerializer):
 
         user = User.objects.create_user(
             password=password,
+            is_active=False,
             **validated_data
         )
+
+        create_and_send_verification_otp(user)
 
         return user
 
@@ -235,6 +251,16 @@ class LogoutSerializer(serializers.Serializer):
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 
+    def validate(self, attrs):
+        data = super().validate(attrs)
+
+        if not self.user.is_active:
+            raise AuthenticationFailed(
+                "Please verify your email before logging in."
+            )
+
+        return data
+
     @classmethod
     def get_token(cls, user):
         token = super().get_token(user)
@@ -268,3 +294,109 @@ class CustomTokenRefreshSerializer(TokenRefreshSerializer):
         return super().validate(attrs)
     
     
+class VerifyEmailSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    otp = serializers.CharField(min_length=6, max_length=6)
+
+    
+    def save(self):
+        error = None
+
+        with transaction.atomic():
+            try:
+                user = User.objects.select_for_update().get(
+                    email=self.validated_data["email"]
+                )
+            except User.DoesNotExist:
+                raise serializers.ValidationError({
+                    "email": "Invalid email or verification code."
+                })
+
+            if user.is_active:
+                raise serializers.ValidationError({
+                    "email": "This email is already verified."
+                })
+
+            try:
+                otp_record = EmailVerificationOTP.objects.select_for_update().get(
+                    user=user
+                )
+            except EmailVerificationOTP.DoesNotExist:
+                raise serializers.ValidationError({
+                    "otp": "Verification code not found. Request a new code."
+                })
+
+            if otp_record.expires_at <= timezone.now():
+                otp_record.delete()
+                error = {
+                    "otp": "Verification code has expired. Request a new code."
+                }
+
+            elif otp_record.attempts >= 5:
+                error = {
+                    "otp": "Too many incorrect attempts. Request a new code."
+                }
+
+            elif not check_password(
+                self.validated_data["otp"],
+                otp_record.otp_hash
+            ):
+                otp_record.attempts += 1
+                otp_record.save(update_fields=["attempts"])
+
+                error = {
+                    "otp": "Invalid verification code."
+                }
+
+            else:
+                user.is_active = True
+                user.save(update_fields=["is_active"])
+                otp_record.delete()
+
+        if error:
+            raise serializers.ValidationError(error)
+
+        return user
+
+
+
+class ResendVerificationOTPSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    
+    def save(self):
+        email = self.validated_data["email"]
+
+        try:
+            user = User.objects.get(email=email)
+        except User.DoesNotExist:
+            return
+
+        if user.is_active:
+            return
+
+        otp_record = EmailVerificationOTP.objects.filter(
+            user=user
+        ).first()
+
+        if otp_record and otp_record.last_sent_at:
+            cooldown_end = (
+                otp_record.last_sent_at + timedelta(seconds=60)
+            )
+
+            if timezone.now() < cooldown_end:
+                remaining_seconds = int(
+                    (cooldown_end - timezone.now()).total_seconds()
+                ) + 1
+
+                raise Throttled(
+                    wait=remaining_seconds,
+                    detail=(
+                        f"Please wait {remaining_seconds} seconds "
+                        "before requesting a new code."
+                    )
+                )
+
+        create_and_send_verification_otp(user)
+
+

@@ -9,6 +9,8 @@ from .views import (
     LogoutAPIView,
     CustomTokenObtainPairView,
     CustomTokenRefreshView,
+    VerifyEmailAPIView,
+    ResendVerificationOTPAPIView,
 )
 
 
@@ -67,5 +69,18 @@ urlpatterns = [
         "logout/",
         LogoutAPIView.as_view(),
         name="logout",
+    ),
+    # Email Verification
+    path(
+        "verify-email/",
+        VerifyEmailAPIView.as_view(),
+        name="verify_email",
+    ),
+
+    # Resend Verification OTP
+    path(
+        "resend-verification/",
+        ResendVerificationOTPAPIView.as_view(),
+        name="resend_verification",
     ),
 ]
